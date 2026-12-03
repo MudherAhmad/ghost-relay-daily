@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#122524">
+<title>Ghost Relay</title>
+<style>
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #10211f; color: #f7f5eb; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at 82% 0%, #27483e, transparent 56%), #10211f;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+main { width: min(940px, 100%); margin-inline: auto; }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.mark { position: relative; flex: 0 0 42px; height: 42px; border: 1px solid #6f9b87; border-radius: 13px; overflow: hidden; background: #254e45; }
+.mark::before, .mark::after { content: ""; position: absolute; top: 50%; left: 50%; width: 25px; height: 12px; border: 2px solid #bdf6c9; border-radius: 50%; transform: translate(-50%, -50%) rotate(-36deg); }
+.mark::after { width: 7px; height: 7px; background: #d3ffd9; border: 0; box-shadow: 0 0 14px #bdf6c9; }
+h1 { margin: 0; font: 500 clamp(31px, 5.3vw, 46px)/.98 Georgia, serif; letter-spacing: -.05em; }
+#edition { display: block; color: #bed6ca; font-size: .79rem; margin-top: 5px; font-variant-numeric: tabular-nums; }
+button { min-height: 44px; padding: 8px 13px; border: 1px solid #59776b; border-radius: 10px; background: #233d35; color: #f7f5eb; font: 650 .85rem/1.2 system-ui, sans-serif; cursor: pointer; }
+button:hover:not(:disabled) { background: #335348; }
+button:focus-visible, canvas:focus-visible { outline: 3px solid #e3fab6; outline-offset: 3px; }
+button.primary { background: #ddf5a8; border-color: #ddf5a8; color: #192821; }
+button.primary:hover:not(:disabled) { background: #f0ffc7; }
+button:disabled { opacity: .53; cursor: default; }
+#sound { min-width: 78px; white-space: nowrap; }
+.stations { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 14px 0 10px; padding: 0; list-style: none; }
+.station { --ink: #79ebff; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 47px; padding: 6px 9px; border: 1px solid #3c574e; border-radius: 10px; background: #172d28; }
+.station:nth-child(2) { --ink: #ffba76; }
+.station:nth-child(3) { --ink: #b9a2ff; }
+.station[data-state="current"] { border-color: var(--ink); background: #223f37; }
+.station[data-state="done"] { border-color: #638477; }
+.station-number { display: grid; place-items: center; flex: 0 0 22px; height: 22px; border-radius: 50%; color: #10211f; background: var(--ink); font-size: .72rem; font-weight: 850; }
+.station[data-state="pending"] .station-number { color: #b6c8c0; background: #314841; }
+.station strong, .station-status { display: block; }
+.station strong { font-size: .78rem; line-height: 1.18; }
+.station-status { color: #b8cdc2; font-size: .68rem; margin-top: 2px; }
+.phase { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px 16px; align-items: start; margin: 0 0 8px; }
+h2 { margin: 0; font: 500 clamp(21px, 4vw, 29px)/1.07 Georgia, serif; letter-spacing: -.025em; }
+p { margin: 5px 0 0; }
+#hint, .notes { color: #d0e0d6; font-size: .83rem; line-height: 1.4; }
+#result { color: #e2f8b8; font-weight: 700; }
+#danger { color: #ffb8c2; }
+#turn { color: #bfd0c5; }
+.meter { display: grid; justify-items: end; gap: 3px; padding-top: 1px; color: #edf5e5; font: 600 .77rem/1.3 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#timer { color: #e3f8a9; }
+#timer[data-urgent] { color: #ffc0ad; }
+#progress { appearance: none; width: 100%; height: 5px; display: block; margin: 0 0 7px; overflow: hidden; border: 0; border-radius: 8px; background: #314e41; accent-color: #d5f09b; }
+#progress::-webkit-progress-bar { background: #314e41; }
+#progress::-webkit-progress-value { background: #d5f09b; }
+#progress::-moz-progress-bar { background: #d5f09b; }
+.board-shell { overflow: hidden; border: 1px solid #587b70; border-radius: 14px; background: #142628; box-shadow: 0 15px 34px #060e0e62; }
+canvas { display: block; width: 100%; height: auto; background: #142628; touch-action: auto; }
+canvas:focus-visible { outline-offset: -4px; }
+main[data-phase="play"] canvas { cursor: crosshair; touch-action: none; }
+.board-shell:has(.rift-hit) { border-color: #ff9bb2; box-shadow: 0 0 20px #db45794a; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.notes { margin-top: 8px; }
+.legend { display: flex; gap: 6px 13px; flex-wrap: wrap; padding: 0; margin: 10px 0 0; list-style: none; font-size: .73rem; color: #c8dcd1; }
+.legend li { display: inline-flex; gap: 5px; align-items: center; }
+.key { width: 10px; height: 10px; border: 1px solid currentColor; display: inline-block; flex-shrink: 0; }
+.key.start { color: #a9fbf5; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px #8ee8ea75; }
+.key.spark { color: #e9f8b8; transform: rotate(45deg) scale(.8); }
+.key.gate { border-width: 2px; color: #a9fbf5; border-radius: 50%; }
+.key.rift { color: #ffadc5; border-style: dashed; border-radius: 50%; }
+[hidden] { display: none !important; }
+@media (max-width: 620px) {
+  body { padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); padding-block: 10px 14px; }
+  .brand { gap: 8px; }
+  .mark { flex-basis: 36px; height: 36px; border-radius: 10px; }
+  .stations { margin-top: 10px; }
+  .station { gap: 5px; padding-inline: 5px; }
+  .station strong { font-size: .69rem; }
+  .station-status { font-size: .63rem; }
+  .station-number { flex-basis: 18px; height: 18px; }
+  .phase { gap: 6px; }
+  #hint { font-size: .79rem; }
+  #turn { display: none; }
+  .actions button { flex: 1 1 auto; }
+  .board-shell { border-radius: 10px; }
+}
+</style>
+<script src="sound.js" defer></script>
+<script type="module" src="game.js"></script>
+</head>
+<body>
+<main data-phase="loading">
+<header>
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <div><h1>Ghost Relay</h1><span id="edition"></span></div>
+  </div>
+  <button type="button" id="sound" aria-pressed="false">Sound off</button>
+</header>
+<ol class="stations" aria-label="Relay stations">
+  <li class="station" data-state="pending"><span class="station-number">1</span><div><strong>Outer Signal</strong><span class="station-status">Waiting</span></div></li>
+  <li class="station" data-state="pending"><span class="station-number">2</span><div><strong>Hollow Crossing</strong><span class="station-status">Waiting</span></div></li>
+  <li class="station" data-state="pending"><span class="station-number">3</span><div><strong>The Black Gate</strong><span class="station-status">Waiting</span></div></li>
+</ol>
+<section class="phase">
+  <div><h2 id="heading" aria-live="polite"></h2><p id="hint"></p></div>
+  <div class="meter"><strong id="score"></strong><span id="turn"></span><span id="timer" hidden></span></div>
+</section>
+<progress id="progress" max="50" value="50" aria-label="Time remaining" hidden></progress>
+<div class="board-shell">
+  <canvas id="board" width="1080" height="390" tabindex="0" aria-label="Light trail board. Drag or use arrow keys to reach a gate." aria-describedby="hint"></canvas>
+</div>
+<div class="actions">
+  <button class="primary" id="primary" hidden></button>
+  <button id="rewind" hidden>Rewind</button>
+  <button id="replay" hidden>Replay the trail</button>
+  <button id="practice" hidden>Try solo practice</button>
+  <button id="refresh" hidden>Check for new traces</button>
+</div>
+<div class="notes">
+  <p id="result" role="status" hidden></p>
+  <p id="echo" hidden></p>
+  <p id="danger" hidden></p>
+</div>
+<ul class="legend" aria-label="Board symbols">
+  <li><span class="key start" aria-hidden="true"></span> Start / resume</li>
+  <li><span class="key spark" aria-hidden="true"></span> Spark</li>
+  <li><span class="key gate" aria-hidden="true"></span> Handoff gate</li>
+  <li><span class="key rift" aria-hidden="true"></span> Rift</li>
+</ul>
+</main>
+</body>
+</html>

@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Watcher’s Shadow</title>
+<style>
+:root { color-scheme: dark; background:#100e10; color:#f8ecd4; font-family:system-ui,sans-serif }
+* { box-sizing:border-box }
+body { margin:0; min-height:100dvh; padding:clamp(12px,3vw,28px); background:radial-gradient(ellipse at 52% 0%,#32221c,#100e10 64%) }
+main { width:min(100%, 960px); margin:auto }
+header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px }
+h1 { font:500 clamp(29px,5vw,52px)/.98 Georgia,serif; letter-spacing:-.04em; margin:0 }
+button { min-height:44px; border:1px solid #82634c; background:#29211f; color:#f8ecd4; border-radius:6px; padding:8px 12px; font:650 .88rem system-ui,sans-serif; cursor:pointer }
+button:focus-visible,canvas:focus-visible { outline:3px solid #ffd679; outline-offset:3px }
+p { margin:0; color:#e0c8af; line-height:1.45 }
+.frame { margin-top:12px; background:#141316; border:1px solid #765646; border-radius:12px; overflow:hidden }
+canvas { display:block; width:100%; aspect-ratio:900/570; touch-action:none; cursor:grab }
+canvas:active { cursor:grabbing }
+.meters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); background:#231d1c; gap:1px }
+.meter { padding:8px clamp(6px,2vw,14px); background:#171517; min-width:0; color:#ead0aa; font-size:clamp(.68rem,2.8vw,.88rem) }
+.meter strong { color:#fcefdb; display:block; white-space:nowrap }
+.meter progress { width:100%; height:5px; accent-color:#ffc66c }
+#alert { accent-color:#e88777 }
+footer { display:flex; gap:8px 16px; align-items:center; justify-content:space-between; margin-top:10px }
+#status { font-size:.9rem }
+#reset { flex:none }
+@media (max-width:440px) { header { margin-bottom:8px } #instructions,#status { font-size:.82rem } }
+@media (min-width:650px) { main { width:min(100%, 960px, max(620px, calc((100dvh - 175px) * 1.57))) } }
+</style>
+</head>
+<body>
+<main>
+<header><h1>The Watcher’s Shadow</h1><button id="sound" type="button" aria-pressed="false">Sound off</button></header>
+<p id="instructions">Drag the lantern across the floor. Fit both shadows into the key carving while keeping the eye in shadow.</p>
+<section class="frame" aria-label="The eye door">
+  <canvas id="scene" width="900" height="570" tabindex="0" aria-label="Move the lantern by dragging or with the arrow keys." aria-describedby="instructions status"></canvas>
+  <div class="meters">
+    <div class="meter"><strong id="bowState">Key ring</strong><progress id="bow" max="1" value="0" aria-label="Key ring fit"></progress></div>
+    <div class="meter"><strong id="shaftState">Key teeth</strong><progress id="shaft" max="1" value="0" aria-label="Key teeth fit"></progress></div>
+    <div class="meter"><strong id="eyeState">Eye</strong><progress id="alert" max="1" value="0" aria-label="Watcher alert"></progress></div>
+  </div>
+</section>
+<footer><p id="status" role="status">Move the lantern to see the two shadows shift.</p><button id="reset" type="button">Reset room</button></footer>
+</main>
+<script id="room-model">
+const Watcher = (() => {
+  const width = 900;
+  const height = 570;
+  const bounds = { left: 230, right: 686, top: 322, bottom: 512 };
+  const start = { x: 600, y: 463 };
+  const alignment = { x: 455, y: 400 };
+  const depthOfLamp = 600;
+  const eye = { x: 646, y: 221, width: 29, height: 11 };
+  const bow = Array.from({length: 16}, (_, i) => {
+    const angle = i * Math.PI / 8;
+    return [366 + 36 * Math.cos(angle), 213 + 35 * Math.sin(angle)];
+  });
+  const shaft = [[391,202],[511,202],[511,240],[491,240],[491,226],[478,226],
+    [478,245],[456,245],[456,223],[391,223]];
+  const shroud = [[615,202],[658,197],[681,216],[666,243],[617,244],[604,223]];
+  const inverse = ([x, y], depth) => ({
+    x: x + (alignment.x - x) * depth / depthOfLamp,
+    y: y + (alignment.y - y) * depth / depthOfLamp
+  });
+  const stone = [
+    { face: bow.map(point => inverse(point, 238)), depth: 238 },
+    { face: shaft.map(point => inverse(point, 331)), depth: 331 },
+    { face: shroud.map(point => inverse(point, 331)), depth: 331 }
+  ];
+
+  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+  const at = (x, y) => ({ x: clamp(x, bounds.left, bounds.right), y: clamp(y, bounds.top, bounds.bottom) });
+  const carving = [bow, shaft].map(shape => shape.map(([x, y]) => ({ x, y })));
+  function project(light, shape) {
+    const scale = depthOfLamp / (depthOfLamp - shape.depth);
+    return shape.face.map(point => ({
+      x: light.x + (point.x - light.x) * scale,
+      y: light.y + (point.y - light.y) * scale
+    }));
+  }
+
+  function contains(points, x, y) {
+    let inside = false;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+      const a = points[i];
+      const b = points[j];
+      if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  }
+
+  const probes = carving.map(shape => {
+    const xs = shape.map(point => point.x);
+    const ys = shape.map(point => point.y);
+    const result = [];
+    for (let x = Math.min(...xs) + 2; x < Math.max(...xs); x += 5) {
+      for (let y = Math.min(...ys) + 2; y < Math.max(...ys); y += 5) {
+        if (contains(shape, x, y)) result.push([x, y]);
+      }
+    }
+    return result;
+  });
+  const eyeProbes = [[0,0],[-23,0],[23,0],[-12,-6],[12,-6],[-12,6],[12,6]];
+  const valueAt = (probes, mask) => probes.filter(([x, y]) => contains(mask,x,y)).length / probes.length;
+  const threshold = [.74, .64];
+
+  function evaluate(light) {
+    const shadows = stone.map(shape => project(light, shape));
+    const fits = probes.map((points, i) => valueAt(points, shadows[i]));
+    const matched = fits.map((value, i) => value >= threshold[i]);
+    const cover = eyeProbes.filter(([x, y]) => shadows.some(shape =>
+      contains(shape, eye.x + x, eye.y + y))).length / eyeProbes.length;
+    const hidden = cover === 1;
+    return { shadows, fits, matched, cover, hidden, solved: hidden && matched.every(Boolean) };
+  }
+
+  return { width, height, bounds, start, alignment, eye, stone, carving, at, evaluate };
+})();
+</script>
+<script>
+(() => {
+  const { width, height, bounds, start, eye, stone, carving, at, evaluate } = Watcher;
+  const canvas = document.querySelector('#scene');
+  const ctx = canvas.getContext('2d');
+  const ui = Object.fromEntries(['bow','shaft','alert','bowState','shaftState','eyeState','status','reset','sound']
+    .map(id => [id,document.getElementById(id)]));
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const backdrop = document.createElement('canvas');
+  backdrop.width = width;
+  backdrop.height = height;
+  const rock = backdrop.getContext('2d');
+  const scratch = document.createElement('canvas');
+  scratch.width = width;
+  scratch.height = height;
+  const lampLayer = scratch.getContext('2d');
+  const held = new Set();
+  let light = { ...start };
+  let state = evaluate(light);
+  let active = false;
+  let phase = 'waiting';
+  let alert = 0;
+  let tension = 0;
+  let hold = 0;
+  let openedAt = 0;
+  let pointer = null;
+  let last = 0;
+  let enabled = false;
+  let audio;
+  let drone;
+  let droneGain;
+  let lastHint;
+  let density = 1;
+  let lastDraw = -Infinity;
+  let dirty = true;
+
+  function polygon(g, points, fill, stroke, width = 1) {
+    g.beginPath();
+    points.forEach(({x,y}, i) => i ? g.lineTo(x,y) : g.moveTo(x,y));
+    g.closePath();
+    if (fill) { g.fillStyle = fill; g.fill(); }
+    if (stroke) { g.strokeStyle = stroke; g.lineWidth = width; g.stroke(); }
+  }
+
+  const vectors = points => points.map(([x,y]) => ({x,y}));
+  function circle(g,x,y,r, color) {
+    g.beginPath(); g.arc(x,y,r,0,2*Math.PI); g.fillStyle = color; g.fill();
+  }
+
+  function makeBackdrop() {
+    const wall = rock.createLinearGradient(0,15,0,height);
+    wall.addColorStop(0,'#151817');
+    wall.addColorStop(.52,'#39312b');
+    wall.addColorStop(.55,'#2a2521');
+    wall.addColorStop(1,'#100f11');
+    rock.fillStyle = wall;
+    rock.fillRect(0,0,width,height);
+    const sides = [
+      [[0,0],[155,0],[130,63],[115,143],[96,185],[110,251],[70,325],[0,375]],
+      [[900,0],[758,0],[775,55],[788,103],[809,146],[794,234],[841,310],[900,369]],
+      [[115,0],[776,0],[710,64],[674,44],[633,67],[571,45],[476,62],[407,41],[347,62],[287,47],[215,65],[157,49]],
+      [[0,460],[71,444],[144,478],[164,529],[292,570],[0,570]],
+      [[900,412],[833,438],[801,486],[749,505],[712,570],[900,570]]
+    ];
+    sides.forEach((points,i) => polygon(rock,vectors(points),i < 3 ? '#131516' : '#111113','#2d2521',2));
+    rock.beginPath();
+    rock.moveTo(269,318); rock.lineTo(269,166); rock.bezierCurveTo(275,52,548,47,565,160);
+    rock.lineTo(565,318); rock.closePath();
+    rock.fillStyle='#322823'; rock.fill();
+    rock.strokeStyle='#9c7458'; rock.lineWidth=6; rock.stroke();
+    rock.save();
+    rock.clip();
+    for (let i=0;i<11;i++) {
+      const x = 278+i*27;
+      rock.beginPath(); rock.moveTo(x,75); rock.lineTo(x-6,300);
+      rock.strokeStyle=i%2?'#5f4533':'#1f1a18'; rock.lineWidth=i%3?2:5; rock.stroke();
+    }
+    rock.restore();
+    rock.fillStyle='#211d1c'; rock.fillRect(269,301,296,17);
+    const lines = [[[108,185],[151,165],[163,115],[186,100]],[[702,90],[687,139],[707,169],[696,200]],
+      [[572,297],[607,270],[672,277],[701,260],[795,289]],[[104,339],[226,365],[278,348]],
+      [[635,359],[720,384],[778,365]],[[292,495],[374,463],[430,477],[536,450],[613,475]]];
+    lines.forEach(points => {
+      rock.beginPath(); points.forEach(([x,y],i) => i?rock.lineTo(x,y):rock.moveTo(x,y));
+      rock.strokeStyle='#180f129c'; rock.lineWidth=2; rock.stroke();
+    });
+    let random = 3719;
+    for (let i=0;i<15000;i++) {
+      random=(Math.imul(random,1664525)+1013904223)>>>0;
+      const x=random%900;
+      random=(Math.imul(random,1664525)+1013904223)>>>0;
+      const y=random%570;
+      rock.fillStyle=i%2?'#e2bb9120':'#07080758';
+      rock.fillRect(x,y,i%11?1:3,1);
+    }
+  }
+
+  function note(pitch,time,decay) {
+    if (!enabled || !audio || audio.state !== 'running') return;
+    const tone=audio.createOscillator();
+    const gain=audio.createGain();
+    tone.type='sine'; tone.frequency.value=pitch;
+    gain.gain.setValueAtTime(.085,time);
+    gain.gain.exponentialRampToValueAtTime(.0001,time+decay);
+    tone.connect(gain).connect(audio.destination);
+    tone.start(time); tone.stop(time+decay+.02);
+  }
+
+  ui.sound.onclick = async () => {
+    enabled = !enabled;
+    ui.sound.textContent = enabled ? 'Sound on' : 'Sound off';
+    ui.sound.setAttribute('aria-pressed',String(enabled));
+    if (!enabled) { if (droneGain) droneGain.gain.setTargetAtTime(0,audio.currentTime,.08); return; }
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) { enabled=false; ui.sound.disabled=true; ui.sound.textContent='Sound unavailable'; return; }
+    try {
+      if (!audio) {
+        audio = new Audio();
+        drone = audio.createOscillator(); drone.type='triangle'; drone.frequency.value=47;
+        droneGain = audio.createGain(); droneGain.gain.value=0;
+        drone.connect(droneGain).connect(audio.destination); drone.start();
+      }
+      await audio.resume();
+      note(196,audio.currentTime,.25);
+    } catch { /* Silent play is always available. */ }
+  };
+
+  function lighting() {
+    lampLayer.clearRect(0,0,width,height);
+    const glow = lampLayer.createRadialGradient(light.x,light.y,8,light.x,light.y,600);
+    glow.addColorStop(0,phase==='lost'?'#663e3b55':'#ffd48cbd');
+    glow.addColorStop(.49,phase==='lost'?'#3f263249':'#db9a5d4a');
+    glow.addColorStop(1,'#a8542600');
+    lampLayer.fillStyle=glow; lampLayer.fillRect(0,0,width,height);
+    lampLayer.globalCompositeOperation='destination-out';
+    state.shadows.forEach(shape => polygon(lampLayer,shape,'#000'));
+    lampLayer.globalCompositeOperation='source-over';
+    ctx.drawImage(scratch,0,0);
+    state.shadows.forEach(shape => polygon(ctx,shape,'#0d1119db','#8c6f573b',1));
+  }
+
+  function markings() {
+    carving.forEach((shape,i) => {
+      const good=state.matched[i];
+      ctx.setLineDash(good?[]:[4,4]);
+      polygon(ctx,shape,null,good?'#91e7bf':'#d5ac72',good?3:2);
+    });
+    ctx.setLineDash([]);
+    if (phase==='won') return;
+    const open = 2 + alert * 17;
+    ctx.beginPath();
+    ctx.moveTo(eye.x-eye.width,eye.y);
+    ctx.quadraticCurveTo(eye.x,eye.y-open*2,eye.x+eye.width,eye.y);
+    ctx.quadraticCurveTo(eye.x,eye.y+open*2,eye.x-eye.width,eye.y);
+    ctx.fillStyle=state.hidden?'#1a2224':'#9b4338'; ctx.fill();
+    ctx.strokeStyle=state.hidden?'#759589':'#ff9a7c'; ctx.lineWidth=2; ctx.stroke();
+    if (open > 6) {
+      ctx.beginPath();
+      ctx.ellipse(eye.x+(light.x-eye.x)*.03,eye.y,4,open*.52,0,0,Math.PI*2);
+      ctx.fillStyle='#1e1416';ctx.fill();
+    }
+  }
+
+  function draw(now) {
+    ctx.setTransform(density,0,0,density,0,0);
+    ctx.drawImage(backdrop,0,0);
+    lighting();
+    if (phase==='won') {
+      const open=reduced.matches?1:Math.min(1,(now-openedAt)/1200);
+      const center=416;
+      polygon(ctx,vectors([[center-open*45,136],[center+open*45,136],
+        [center+open*63,313],[center-open*63,313]]),'#f4b86d','#fff0b4',2);
+      circle(ctx,416,208,29,'#fff1bf6b');
+    } else {
+      markings();
+    }
+    ctx.save();
+    ctx.setLineDash([5,7]);
+    ctx.strokeStyle='#cfa56b80';
+    ctx.strokeRect(bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top);
+    ctx.restore();
+    stone.forEach(({face})=>polygon(ctx,face,'#282626','#847060',2));
+    if (phase!=='lost') {
+      circle(ctx,light.x,light.y,30,'#f5aa5440');
+      circle(ctx,light.x,light.y,15,'#f4ae5470');
+    }
+    ctx.fillStyle='#2f2320';ctx.fillRect(light.x-11,light.y-13,22,25);
+    ctx.strokeStyle='#eab66f';ctx.lineWidth=2;ctx.strokeRect(light.x-11,light.y-13,22,25);
+    circle(ctx,light.x,light.y,7,phase==='lost'?'#60484b':'#ffe7a0');
+    ctx.beginPath();ctx.arc(light.x,light.y-13,7,Math.PI,2*Math.PI);ctx.stroke();
+    if (!reduced.matches) {
+      for (let i=0;i<21;i++) {
+        const x= (i*83+now*(.006+(i%3)*.003))%width;
+        const y=45+(i*97)%440;
+        if (Math.hypot(x-light.x,y-light.y)<320) circle(ctx,x,y,i%5?1:2,'#f6d59a6f');
+      }
+    }
+  }
+
+  function show() {
+    ui.bow.value=state.fits[0]; ui.shaft.value=state.fits[1]; ui.alert.value=alert;
+    ui.bowState.textContent = state.matched[0] ? 'Key ring ✓' : 'Key ring';
+    ui.shaftState.textContent = state.matched[1] ? 'Key teeth ✓' : 'Key teeth';
+    ui.eyeState.textContent=state.hidden?'Eye in shadow':'Eye exposed';
+    let hint='Move the lantern to see the two shadows shift.';
+    if (phase==='won') hint='The door opens. The eye stayed in shadow.';
+    else if (phase==='lost') hint='The watcher woke. Reset the room to try again.';
+    else if (active && state.solved) hint='Hold still. The door is unlocking…';
+    else if (active && alert>.55 && !state.hidden) hint='The eye is waking. Put it back in shadow.';
+    else if (active && state.matched.every(Boolean)) hint='Key aligned. The eye still needs cover.';
+    else if (active && state.hidden) hint='The eye is covered. Fit both halves of the key.';
+    else if (active) hint='Use the carving to line up the key shadows.';
+    if (hint!==lastHint) { ui.status.textContent=hint;lastHint=hint; }
+    canvas.dataset.phase=phase;
+  }
+
+  function move(x,y) {
+    if (phase==='won' || phase==='lost') return;
+    active=true; phase='playing'; light=at(x,y);
+    state=evaluate(light);
+    dirty=true;
+  }
+
+  function setPointer(event) {
+    const rect=canvas.getBoundingClientRect();
+    move((event.clientX-rect.left)*width/rect.width,(event.clientY-rect.top)*height/rect.height);
+  }
+
+  canvas.addEventListener('pointerdown',event=>{
+    if (pointer!==null || event.button!==0) return;
+    canvas.focus({preventScroll:true});
+    pointer=event.pointerId;
+    canvas.setPointerCapture(pointer);
+    setPointer(event);
+  });
+  canvas.addEventListener('pointermove',event=>{ if (event.pointerId===pointer) setPointer(event); });
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+    canvas.addEventListener(type,event=>{ if (event.pointerId===pointer) pointer=null; });
+  }
+  for (const [type,apply] of [['keydown',key=>held.add(key)],['keyup',key=>held.delete(key)]]) {
+    canvas.addEventListener(type,event=>{
+      if (!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key)) return;
+      event.preventDefault(); apply(event.key);
+    });
+  }
+  canvas.addEventListener('blur',()=>held.clear());
+  ui.reset.onclick=()=>{
+    phase='waiting';active=false;alert=0;tension=0;hold=0;pointer=null;held.clear();
+    light={...start};state=evaluate(light);dirty=true;show();
+  };
+
+  function resize() {
+    density=Math.min(2,Math.max(1,devicePixelRatio||1));
+    canvas.width=width*density;canvas.height=height*density;dirty=true;
+  }
+
+  function tick(now) {
+    const dt=Math.min(.05,(now-(last||now))/1000);
+    last=now;
+    if (held.size) {
+      const x=Number(held.has('ArrowRight'))-Number(held.has('ArrowLeft'));
+      const y=Number(held.has('ArrowDown'))-Number(held.has('ArrowUp'));
+      if (x || y) move(light.x+x*125*dt,light.y+y*125*dt);
+    }
+    if (phase==='playing') {
+      tension=Math.max(0,tension+dt*(state.hidden?-1:1));
+      if (state.hidden) alert=Math.max(0,alert-dt*.65);
+      else if (tension>1) alert=Math.min(1,alert+dt*(1-state.cover)*.33);
+      hold=state.solved?hold+dt:0;
+      if (hold>.55) {
+        phase='won';openedAt=now;
+        if (audio) for (const [i,pitch] of [196,294,392].entries()) note(pitch,audio.currentTime+i*.18,.7);
+      } else if (alert===1) {
+        phase='lost';
+        if (audio) note(69,audio.currentTime,.9);
+      }
+    }
+    if (enabled && droneGain) {
+      droneGain.gain.setTargetAtTime(phase==='playing'?alert*.056:0,audio.currentTime,.1);
+    }
+    const interval = phase === 'waiting' ? 100 : 30;
+    if (dirty || now - lastDraw >= interval) {
+      show();draw(now);lastDraw=now;dirty=false;
+    }
+    requestAnimationFrame(tick);
+  }
+
+  makeBackdrop();resize();show();requestAnimationFrame(tick);
+  window.addEventListener('resize',resize);
+})();
+</script>
+</body>
+</html>

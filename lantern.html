@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ghost Relay | The Lantern</title>
+<style>
+:root { color-scheme: dark; font-family: system-ui,sans-serif; background:#100d18; color:#faf2df; }
+* { box-sizing:border-box; }
+body { margin:0; padding:clamp(12px,3vw,32px); min-height:100dvh; background:radial-gradient(ellipse at 70% 0%,#382033,transparent 62%),#100d18; }
+main { max-width:850px; margin:auto; }
+header { display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #685145; padding-bottom:14px; }
+h1 { margin:0; font-family:Georgia,serif; font-size:clamp(31px,6vw,59px); line-height:1; font-weight:500; letter-spacing:-.045em; }
+h2 { margin:0; font-size:clamp(20px,4vw,27px); }
+p { margin:5px 0; color:#e0cbb6; }
+.card { margin:14px 0 10px; }
+.meter { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:10px 0; font-size:.88rem; color:#ffda90; font-variant-numeric:tabular-nums; }
+canvas { display:block; width:100%; aspect-ratio:760/420; background:#18121f; border:1px solid #916a58; border-radius:13px; touch-action:none; }
+.actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+button { border:1px solid #8b6657; border-radius:8px; padding:9px 13px; min-height:44px; font:700 .95rem system-ui,sans-serif; background:#251b28; color:#fff5df; cursor:pointer; }
+button.primary { color:#25151b; background:#ffd68a; border-color:#ffd68a; }
+button:focus-visible { outline:3px solid #fff; outline-offset:3px; }
+#status { color:#ffcf88; min-height:1.45em; font-size:.91rem; }
+#source { font-size:.9rem; }
+[hidden] { display:none!important; }
+</style>
+<script src="sound.js" defer></script>
+<script type="module" src="lantern.js"></script>
+</head>
+<body>
+<main>
+<header><h1>Ghost Relay</h1><button id="sound" aria-pressed="false">Sound off</button></header>
+<section class="card" aria-live="polite"><h2 id="title"></h2><p id="hint"></p></section>
+<div class="meter"><span id="source"></span><span id="fuel"></span><span id="time"></span></div>
+<canvas id="board" width="760" height="420" aria-label="Drag from the light on the left to the exit on the right. Red rifts have a dashed seal ring."></canvas>
+<p id="status" aria-live="polite"></p>
+<div class="actions">
+  <button id="primary" class="primary"></button>
+  <button id="share" hidden>Leave your trace</button>
+  <button id="others" hidden>Choose a player trace</button>
+  <button id="retry" hidden>Try again</button>
+</div>
+<div id="choices" class="actions" aria-label="Available traces" hidden></div>
+</main>
+</body>
+</html>

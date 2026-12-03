@@ -1,0 +1,31 @@
+{
+  "name": "ghost-relay-daily",
+  "post": {
+    "dir": "dist/client",
+    "entrypoints": {
+      "default": {"entry": "index.html", "height": "tall"},
+      "lantern": {"entry": "lantern.html", "height": "tall"}
+    }
+  },
+  "server": {"dir": "dist/server", "entry": "index.js"},
+  "permissions": {"reddit": {"enable": true}, "redis": true},
+  "scripts": {"build": "npm run build"},
+  "menu": {"items": [{
+    "label": "Open today's Ghost Relay",
+    "description": "Create or open today's shared drawing post",
+    "location": "subreddit",
+    "forUserType": "moderator",
+    "endpoint": "/internal/menu/create-daily"
+  }, {
+    "label": "Open the Lantern playtest",
+    "description": "Create or open the solo-first playtest for today",
+    "location": "subreddit",
+    "forUserType": "moderator",
+    "endpoint": "/internal/menu/create-lantern"
+  }]},
+  "dev": {"subreddit": "ghost_relay_daily_dev"},
+  "triggers": {"onAppInstall": "/internal/bootstrap"},
+  "scheduler": {"tasks": {
+    "daily": {"cron": "5 0 * * *", "endpoint": "/internal/scheduler/daily"}
+  }}
+}
