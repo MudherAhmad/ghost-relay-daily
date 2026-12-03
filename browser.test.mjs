@@ -195,7 +195,9 @@ try {
   const a = await newPage("alpha");
   await a.heading("Leave the first trace");
   await a.click();
-  await a.draw(0);
+  await a.draw(0, 201, 0, false);
+  await a.evaluate("Array.from(document.querySelectorAll('#signals button')).find(b => b.textContent === 'Follow the Echo').click()");
+  await a.click();
   await a.heading("Your trace is on the board");
   await a.reload();
   await a.heading("Your trace is on the board");
@@ -203,6 +205,11 @@ try {
   const b = await newPage("bravo", true);
   await b.heading("Pick up the last player’s trace");
   assert.match(await b.evaluate("document.querySelector(\x27#echo\x27).textContent"), /numbered sparks/);
+  assert.match(await b.evaluate("document.querySelector('#incoming-signal').textContent"), /Follow the Echo/);
+  assert.equal(await b.evaluate("document.querySelector('main').dataset.playback"), "ghost");
+  assert.equal(await b.evaluate("document.querySelector('#timer').hidden"), true);
+  await b.evaluate("document.querySelector('#skip-ghost').click()");
+  assert.equal(await b.evaluate("document.querySelector('main').hasAttribute('data-playback')"), false);
   const [sparkX, sparkY] = sparksFor(date)[0];
   const priorColor = await b.evaluate(`Array.from(document.querySelector('#board').getContext('2d')
     .getImageData(${2 * (laneLeft(0) + sparkX)}, ${2 * sparkY}, 1, 1).data)`);
@@ -242,8 +249,9 @@ try {
   assert.equal(await c.evaluate("document.querySelectorAll('.station[data-state=done]').length"), 3);
   const finalPixel = `Array.from(document.querySelector('#board').getContext('2d')
     .getImageData(${exitsOf(2)[0].x}, ${exitsOf(2)[0].y}, 1, 1).data).join(',')`;
+  assert.equal(await c.evaluate("document.querySelector('main').dataset.playback"), "finale");
+  await until(async () => (await c.evaluate(finalPixel)) === "238,244,255,255");
   const finished = await c.evaluate(finalPixel);
-  assert.equal(finished, "238,244,255,255");
   await c.evaluate("document.querySelector('#replay').click()");
   await until(async () => (await c.evaluate(finalPixel)) !== finished);
   await until(async () => (await c.evaluate(finalPixel)) === finished);

@@ -29,17 +29,22 @@ function entry(lane, number, previous, gate = 0) {
 test("competing accounts get one winner and lost save responses can be retried", async () => {
   const redis = redisForTest();
   const relay = (userId, postId = "t3_daily") => createRelay({ redis, postId, date, userId });
-  const [a, b] = await Promise.all([relay("a").submit(entry(0, 1)), relay("b").submit(entry(0, 2))]);
+  const routeA = { ...entry(0, 1), signal: "echo" };
+  const routeB = { ...entry(0, 2), signal: "surge" };
+  const [a, b] = await Promise.all([relay("a").submit(routeA), relay("b").submit(routeB)]);
   assert.deepEqual([a.status, b.status].sort(), [201, 409]);
-  const [winner, loser, winningEntry] = a.status === 201 ? ["a", "b", entry(0, 1)] : ["b", "a", entry(0, 2)];
-  assert.equal((await relay(winner).submit(winningEntry)).status, 200);
+  const [winner, loser, winningEntry] = a.status === 201 ? ["a", "b", routeA] : ["b", "a", routeB];
+  const retry = await relay(winner).submit({ ...winningEntry, signal: "steady" });
+  assert.equal(retry.status, 200);
+  assert.equal(retry.state.routes[0].signal, winningEntry.signal);
   const refreshed = await relay(loser).state();
   assert.equal(refreshed.joined, false);
-  assert.deepEqual(refreshed.routes, [inspectPath(winningEntry.points, 0, date)]);
+  assert.deepEqual(refreshed.routes, [{ ...inspectPath(winningEntry.points, 0, date), signal: winningEntry.signal }]);
   assert.equal((await relay(winner).submit(entry(1, 3))).status, 409);
   assert.equal((await relay(loser).submit(entry(1, 4))).status, 422);
   const second = entry(1, 4, winningEntry, 1);
   assert.equal((await relay(loser).submit(second)).status, 201);
+  assert.equal((await relay("c").submit({ ...entry(2, 5, second), signal: "echo" })).status, 422);
   assert.equal((await relay("c").submit(entry(2, 5, second))).status, 201);
   assert.equal((await relay("d").submit(entry(2, 6))).status, 409);
   const publicState = await relay(undefined).state();
@@ -71,6 +76,7 @@ test("guest and invalid routes cannot modify a post", async () => {
   const relay = (userId) => createRelay({ redis, postId: "t3_daily", date, userId });
   assert.equal((await relay().submit(entry(0, 1))).status, 401);
   assert.equal((await relay("a").submit(entry(1, 2))).status, 409);
+  assert.equal((await relay("a").submit({ ...entry(0, 2), signal: "arbitrary text" })).status, 422);
   assert.equal((await relay("a").submit({ ...entry(0, 3), points: [] })).status, 422);
   assert.equal((await relay("a").submit({ ...entry(0, 3), points: [inheritedStart(1), { x: 150, y: 120 }] })).status, 422);
   assert.deepEqual((await relay().state()).routes, []);

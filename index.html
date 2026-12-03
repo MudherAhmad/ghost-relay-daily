@@ -66,6 +66,12 @@ main[data-phase="play"] canvas { cursor: crosshair; touch-action: none; }
 .board-shell:has(.rift-hit) { border-color: #ff9bb2; box-shadow: 0 0 20px #db45794a; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
 .notes { margin-top: 8px; }
+.incoming-signal { margin: 0 0 7px; padding: 8px 11px; border-left: 3px solid #f5d384; border-radius: 6px; background: #e8ba6e19; color: #ffedae; font-size: .82rem; }
+.signal-options { min-width: 0; margin: 8px 0 0; padding: 0; border: 0; }
+.signal-options legend { color: #d3e2d9; font-size: .78rem; padding: 0 0 5px; }
+.signal-options div { display: flex; flex-wrap: wrap; gap: 5px; }
+.signal-options button { flex: 1 1 auto; min-height: 40px; font-size: .75rem; }
+.signal-options button[aria-pressed="true"] { border-color: #ffe4a3; color: #fff3c5; background: #594c32; }
 .legend { display: flex; gap: 6px 13px; flex-wrap: wrap; padding: 0; margin: 10px 0 0; list-style: none; font-size: .73rem; color: #c8dcd1; }
 .legend li { display: inline-flex; gap: 5px; align-items: center; }
 .key { width: 10px; height: 10px; border: 1px solid currentColor; display: inline-block; flex-shrink: 0; }
@@ -112,12 +118,18 @@ main[data-phase="play"] canvas { cursor: crosshair; touch-action: none; }
   <div class="meter"><strong id="score"></strong><span id="turn"></span><span id="timer" hidden></span></div>
 </section>
 <progress id="progress" max="50" value="50" aria-label="Time remaining" hidden></progress>
+<p class="incoming-signal" id="incoming-signal" hidden></p>
 <div class="board-shell">
   <canvas id="board" width="1080" height="390" tabindex="0" aria-label="Light trail board. Drag or use arrow keys to reach a gate." aria-describedby="hint"></canvas>
 </div>
+<fieldset class="signal-options" id="signal-options" hidden>
+  <legend>Leave a signal for the next player (optional)</legend>
+  <div id="signals"></div>
+</fieldset>
 <div class="actions">
   <button class="primary" id="primary" hidden></button>
   <button id="rewind" hidden>Rewind</button>
+  <button id="skip-ghost" hidden>Skip preview</button>
   <button id="replay" hidden>Replay the lights</button>
   <button id="practice" hidden>Try solo practice</button>
   <button id="refresh" hidden>Check for new traces</button>

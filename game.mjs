@@ -2,6 +2,7 @@ import {
   collectSparks, courseFor, distance, earnsLink, echoesPattern, exitsOf, inheritedStart, inspectPath, isSurge, laneLeft, LANE, MAX_POINTS, patternFrom, riftsFor, secondsFor, sparksFor, touchRifts
 } from './geometry.mjs';
 import { paintTerrain } from './terrain.mjs';
+import { HANDOFF_SIGNALS, isHandoffSignal } from './handoff.mjs';
 
 const WIDTH = 1080;
 const HEIGHT = 390;
@@ -17,14 +18,26 @@ terrain.width = WIDTH;
 terrain.height = HEIGHT;
 let terrainEdition;
 const ui = Object.fromEntries(
-  ["edition", "turn", "timer", "score", "heading", "hint", "result", "progress", "primary", "refresh", "practice", "replay", "rewind", "echo", "danger"]
+  ["edition", "turn", "timer", "score", "heading", "hint", "result", "progress", "primary", "refresh", "practice", "replay", "rewind", "echo", "danger", "skip-ghost", "signal-options", "incoming-signal"]
     .map(id => [id, document.getElementById(id)])
 );
+const signalButtons = Object.entries(HANDOFF_SIGNALS).map(([signal, label]) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.addEventListener("click", () => {
+    selectedSignal = selectedSignal === signal ? null : signal;
+    showSignalChoices();
+  });
+  document.getElementById("signals").append(button);
+  return [signal, button];
+});
 const sound = connectGameSound(document.getElementById("sound"), {
   start: { notes: [392, 587], wave: "triangle" },
   spark: { notes: [880, 1175], gap: .045, decay: .18 },
   rift: { notes: [172, 118], wave: "triangle", gap: .07, decay: .25 },
   beacon: { notes: [659, 784, 1047], wave: "sine", gap: .07, decay: .35 },
+  reveal: { notes: [523.25], wave: "sine", decay: .62 },
   finish: { notes: [523, 659, 784, 1047], wave: "triangle" }
 });
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -52,8 +65,10 @@ let clockFrame = 0;
 let lastSample = -Infinity;
 let practice = null;
 let gate = null;
-let replayProgress = null;
+let playback = null;
 let replayFrame = 0;
+let remainingAtGate = 0;
+let selectedSignal = null;
 let rewindPoints = [];
 let touched = new Set();
 let riftFeedbackUntil = 0;
@@ -194,6 +209,61 @@ function showDanger() {
   }
 }
 
+function portionOf(points, progress) {
+  if (progress === 1) return points;
+  const offset = progress * (points.length - 1);
+  const index = Math.floor(offset);
+  const weight = offset - index;
+  const from = points[index];
+  const to = points[index + 1];
+  return [...points.slice(0, index + 1), {
+    x: from.x + (to.x - from.x) * weight,
+    y: from.y + (to.y - from.y) * weight
+  }];
+}
+
+function stopPlayback(redraw = false) {
+  cancelAnimationFrame(replayFrame);
+  playback = null;
+  delete app.dataset.playback;
+  ui["skip-ghost"].hidden = true;
+  if (redraw) renderNow();
+}
+
+function playTraces(kind) {
+  stopPlayback();
+  if (reduceMotion.matches || routes.length === 0) return;
+  const first = kind === "ghost" ? routes.length - 1 : 0;
+  const duration = kind === "ghost" ? 2000 : 850;
+  const started = performance.now();
+  let finished = 0;
+  playback = { first, progress: 0 };
+  app.dataset.playback = kind;
+  ui["skip-ghost"].hidden = kind !== "ghost";
+  renderNow();
+  function frame(now) {
+    playback.progress = Math.max(0, (now - started) / duration);
+    const count = routes.length - first;
+    while (kind === "finale" && finished < count && finished < Math.floor(playback.progress)) {
+      sound("reveal", [1, 1.25, 1.5][finished++]);
+    }
+    if (playback.progress >= count) {
+      stopPlayback(true);
+      return;
+    }
+    renderNow();
+    replayFrame = requestAnimationFrame(frame);
+  }
+  replayFrame = requestAnimationFrame(frame);
+}
+
+function showSignalChoices() {
+  ui["signal-options"].hidden = phase !== "play" || !gate || routes.length >= COLORS.length - 1;
+  signalButtons.forEach(([signal, button]) => {
+    button.setAttribute("aria-pressed", String(selectedSignal === signal));
+  });
+}
+
 function draw() {
   if (terrainEdition !== (edition ?? null)) {
     terrainEdition = edition ?? null;
@@ -227,11 +297,14 @@ function draw() {
   }
 
   routes.forEach(({ points }, lane) => {
-    const progress = replayProgress === null ? 1 : Math.min(1, replayProgress - lane);
+    const progress = !playback || lane < playback.first ? 1 : Math.min(1, playback.progress - (lane - playback.first));
     if (progress <= 0) return;
-    const portion = progress === 1 ? points : points.slice(0, Math.max(1, Math.ceil(progress * points.length)));
+    const portion = portionOf(points, progress);
     const tip = portion.at(-1);
-    if (progress === 1) drawBeacon(tip, COLORS[lane], true, lane === index - 1 ? pulse : 0);
+    if (progress === 1) {
+      const relayPulse = playback ? Math.max(0, 1 - (playback.progress - (lane - playback.first + 1))) : 0;
+      drawBeacon(tip, COLORS[lane], true, Math.max(relayPulse, lane === index - 1 ? pulse : 0));
+    }
     trace(portion, COLORS[lane]);
     dot(tip, 4, COLORS[lane]);
   });
@@ -252,10 +325,12 @@ function draw() {
     });
     if (phase === "play") trace(path, COLORS[index]);
     const tipColor = phase === "play" && gate ? "#ffedb3" : COLORS[index];
-    dot(tip, 17, tipColor + "39");
-    dot(tip, 9, tipColor);
-    dot(tip, 3, "#ffffff");
-    if (phase === "ready" || (phase === "play" && path.length === 1)) {
+    if (!playback) {
+      dot(tip, 17, tipColor + "39");
+      dot(tip, 9, tipColor);
+      dot(tip, 3, "#ffffff");
+    }
+    if (!playback && (phase === "ready" || (phase === "play" && path.length === 1))) {
       ctx.textAlign = "left";
       ctx.font = "800 14px system-ui";
       ctx.lineWidth = 4;
@@ -265,7 +340,7 @@ function draw() {
       ctx.fillStyle = "#f8f2d5";
       ctx.fillText(label, tip.x + 14, tip.y - 7);
     }
-  } else if (phase === "final" && replayProgress === null) {
+  } else if (phase === "final" && !playback) {
     dot(routes.at(-1).points.at(-1), 7, "#eef4ff");
   }
 }
@@ -294,9 +369,13 @@ function showEcho() {
 }
 
 function show() {
-  cancelAnimationFrame(replayFrame);
-  replayProgress = null;
-  ui.replay.hidden = phase !== "final";
+  stopPlayback();
+  ui.replay.hidden = phase !== "final" || reduceMotion.matches;
+  const inheritedSignal = phase === "ready" && routes.at(-1)?.signal;
+  ui["incoming-signal"].hidden = !isHandoffSignal(inheritedSignal);
+  ui["incoming-signal"].textContent = isHandoffSignal(inheritedSignal)
+    ? "Signal from the previous player: " + HANDOFF_SIGNALS[inheritedSignal] : "";
+  showSignalChoices();
   if (phase !== "play") board.classList.remove("rift-hit");
   const turns = routes.length;
   const playing = phase === "play";
@@ -358,6 +437,8 @@ function show() {
 }
 
 function applyState(state, notice = "") {
+  const previousCount = routes.length;
+  const previousPhase = phase;
   edition = state.date;
   routes = state.routes;
   joined = state.joined;
@@ -365,6 +446,8 @@ function applyState(state, notice = "") {
   message = notice;
   phase = routes.length === COLORS.length ? "final" : joined ? "waiting" : signedIn ? "ready" : "guest";
   show();
+  if (phase === "final" && previousPhase !== "final") playTraces("finale");
+  if (phase === "ready" && routes.length && (previousPhase !== "ready" || routes.length > previousCount)) playTraces("ghost");
 }
 
 async function refresh() {
@@ -398,12 +481,13 @@ async function submit() {
   if (practice) {
     const route = inspectPath(path, routes.length, edition, routes.at(-1));
     if (!route) return;
-    routes.push(route);
-    phase = routes.length === COLORS.length ? "final" : "ready";
-    message = phase === "final" ? "All three beacons are lit." : "Beacon lit. The next trace starts where yours ended.";
-    sound("finish");
+    const saved = selectedSignal ? { ...route, signal: selectedSignal } : route;
+    const nextRoutes = [...routes, saved];
+    const complete = nextRoutes.length === COLORS.length;
+    if (!complete) sound("finish");
     beaconPulseAt = performance.now();
-    show();
+    applyState({ date: edition, routes: nextRoutes, joined: false, signedIn: true },
+      complete ? "All three beacons are lit." : "Beacon lit. The next trace starts where yours ended.");
     return;
   }
   phase = "saving";
@@ -412,17 +496,19 @@ async function submit() {
     const response = await fetch("/api/relay", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ lane: routes.length, attempt, points: path })
+      body: JSON.stringify({ lane: routes.length, attempt, points: path, signal: selectedSignal })
     });
     const result = await response.json();
     if (response.ok) {
-      sound("finish");
+      if (result.state.routes.length < COLORS.length) sound("finish");
       beaconPulseAt = performance.now();
       applyState(result.state, "Beacon lit. Your trace is saved.");
     } else if (response.status === 409) {
-      applyState(result.state, "The board changed while you drew. Check the latest trail.");
+      applyState(result.state, "Another trace reached this beacon first. You can continue the updated trail.");
     } else if (response.status === 422) {
-      applyState(result.state, "Draw a longer trace from the glowing dot and try again.");
+      applyState(result.state, result.error === "signal"
+        ? "That signal is unavailable. Try the route again."
+        : "Draw a valid trace from the glowing dot and try again.");
     } else if (response.status === 401) {
       phase = "guest";
       show();
@@ -463,6 +549,8 @@ ui.primary.addEventListener("click", event => {
   if (!["ready", "empty"].includes(phase)) return;
   path = [inheritedStart(routes.length, routes.at(-1))];
   gate = null;
+  remainingAtGate = 0;
+  selectedSignal = null;
   beaconPulseAt = -Infinity;
   rewindPoints = [];
   touched = new Set();
@@ -525,6 +613,11 @@ function addPoint(candidate) {
   ui.primary.disabled = !gate;
   ui.rewind.disabled = false;
   if (gate) {
+    remainingAtGate = Math.max(1, deadline - performance.now());
+    cancelAnimationFrame(clockFrame);
+    ui.timer.textContent = "Beacon lit";
+    ui.timer.removeAttribute("data-urgent");
+    showSignalChoices();
     beaconPulseAt = performance.now();
     sound("beacon");
     app.setAttribute("data-gate-lit", "");
@@ -570,7 +663,9 @@ ui.rewind.addEventListener("click", () => {
   pointer = null;
   const checkpoint = rewindPoints.pop() ?? 1;
   path.length = Math.max(1, Math.min(checkpoint, path.length - 1));
+  const resumeClock = !!gate;
   gate = null;
+  selectedSignal = null;
   lit = new Set();
   touched = new Set();
   for (let i = 1; i < path.length; i++) {
@@ -578,18 +673,19 @@ ui.rewind.addEventListener("click", () => {
     touchRifts(touched, activeRifts, path[i - 1], path[i]);
   }
   show();
-});
-ui.replay.addEventListener("click", () => {
-  cancelAnimationFrame(replayFrame);
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const started = performance.now();
-  function replay(now) {
-    replayProgress = (now - started) / 620;
-    if (replayProgress >= routes.length) replayProgress = null;
-    renderNow();
-    if (replayProgress !== null) replayFrame = requestAnimationFrame(replay);
+  if (resumeClock) {
+    deadline = performance.now() + remainingAtGate;
+    updateClock();
   }
-  replayFrame = requestAnimationFrame(replay);
+});
+ui["skip-ghost"].addEventListener("click", () => {
+  stopPlayback(true);
+  ui.primary.focus({ preventScroll: true });
+});
+ui.replay.addEventListener("click", () => playTraces("finale"));
+reduceMotion.addEventListener("change", () => {
+  if (reduceMotion.matches) stopPlayback(true);
+  ui.replay.hidden = phase !== "final" || reduceMotion.matches;
 });
 ui.practice.addEventListener("click", () => {
   if (phonePreview) {

@@ -10,7 +10,7 @@ Ghost Relay is a daily cooperative drawing game for a Reddit interactive post. T
 
 ### How to play
 
-Start at the glowing point. Draw through sparks and reach a gate. The place where you finish becomes the next player's starting point. Steady passes on the regular course. Surge gives the next player a tougher route and a chance to earn a team bonus. Once all three traces are saved, the group can replay the completed trail.
+Start at the glowing point. Draw through sparks and reach a gate. The place where you finish becomes the next player's starting point. Steady passes on the regular course. Surge gives the next player a tougher route and a chance to earn a team bonus. A short preview redraws the previous trace before the next player starts. The previous player can leave one of three preset signals. Once all three traces are saved, the beacons light in sequence and the group can replay the completed trail.
 
 ### Ported from a single-device game
 
