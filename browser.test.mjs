@@ -47,7 +47,7 @@ const host = createServer(async (request, response) => {
     }
     return response.end(JSON.stringify(await relay.state()));
   }
-  const assets = { "/": ["index.html", "text/html"], "/sound.js": ["sound.js", "text/javascript"], "/game.js": ["game.js", "text/javascript"], "/lantern.html": ["lantern.html", "text/html"], "/lantern.js": ["lantern.js", "text/javascript"], "/watcher.html": ["watcher.html", "text/html"] };
+  const assets = { "/": ["index.html", "text/html"], "/sound.js": ["sound.js", "text/javascript"], "/coast-map.webp": ["coast-map.webp", "image/webp"], "/game.js": ["game.js", "text/javascript"], "/lantern.html": ["lantern.html", "text/html"], "/lantern.js": ["lantern.js", "text/javascript"], "/watcher.html": ["watcher.html", "text/html"] };
   if (!assets[url.pathname]) {
     response.statusCode = 404;
     return response.end();
@@ -213,11 +213,13 @@ try {
   assert.equal(await b.evaluate("document.querySelector(\x27#progress\x27).max"), 47);
   assert.deepEqual(await b.evaluate("Array.from(document.querySelectorAll('.station'), m => m.dataset.state)"), ["done", "current", "pending"]);
   assert.ok(await b.evaluate("document.querySelector('#primary').getBoundingClientRect().bottom < 690"), "Save stays in reach on a short phone");
+  await b.draw(1, 106, 1, false);
+  assert.equal(await b.evaluate("document.querySelector('#primary').textContent"), "Pass the light");
+  assert.match(await b.evaluate("document.querySelector('#result').textContent"), /Surge beacon lit/);
   if (process.env.GHOST_CAPTURE === "1" || process.env.GHOST_RELAY_CAPTURE === "1") {
     const { data } = await b.screenshot();
     await writeFile(join(folder, "ghost-relay-mobile.png"), Buffer.from(data, "base64"));
   }
-  await b.draw(1, 106, 1, false);
   await b.evaluate("document.querySelector('#rewind').click()");
   assert.equal(await b.evaluate("document.querySelector('#score').textContent"), "0 / 6 sparks");
   assert.equal(await b.evaluate("document.querySelector('#primary').disabled"), true);
@@ -236,6 +238,8 @@ try {
   assert.match(await c.evaluate("document.querySelector(\x27#result\x27).textContent"), /1 \/ 2 surge links/);
   assert.equal(await c.evaluate("document.querySelector('#score').textContent"), "18 / 18 sparks");
   assert.equal(await c.evaluate("document.querySelector('#replay').hidden"), false);
+  assert.match(await c.evaluate("document.querySelector('#hint').textContent"), /coast is lit/i);
+  assert.equal(await c.evaluate("document.querySelectorAll('.station[data-state=done]').length"), 3);
   const finalPixel = `Array.from(document.querySelector('#board').getContext('2d')
     .getImageData(${exitsOf(2)[0].x}, ${exitsOf(2)[0].y}, 1, 1).data).join(',')`;
   const finished = await c.evaluate(finalPixel);

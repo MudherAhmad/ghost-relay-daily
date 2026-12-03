@@ -1,12 +1,12 @@
 # Ghost Relay Daily
 
-Ghost Relay is a cooperative drawing game for a Reddit post. Three Reddit players can add one trace each, at different times. Every UTC edition has its own trail and spark arrangement.
+Ghost Relay is a cooperative drawing game for a Reddit post. Three Reddit players can add one trace each, at different times. Every UTC edition has its own trail and spark arrangement. The coastal edition cycles seven distinct courses with date-seeded placements.
 
 ## How to play
 
 1. Open the day’s interactive Reddit post and sign in to contribute.
 2. Start drawing from the glowing dot. If another player has drawn, your glowing start is the previous player’s endpoint. Drag through sparks with your finger or mouse, or use the arrow keys while the board is focused. Lift and resume from your trace’s tip.
-3. Reach either gate to enable **Save trace**. The game also saves at 50 seconds if you reached a gate. Reopen the same post to see later contributions. The station strip shows which traces are saved and where play can continue. Three traces complete the shared board. All completed traces are visible to readers of the post. Replay them in order or try all three stations in solo practice.
+3. Reach either beacon to light it and enable **Pass the light**. The game also saves at 50 seconds if you reached a gate. Reopen the same post to see later contributions. The station strip shows which traces are saved and where play can continue. Three traces light the coast. Replay the three beacons in the order each teammate lit them. All completed traces are visible to readers of the post. Replay them in order or try all three stations in solo practice.
 
 Each station uses the same spark arrangement for its edition. Reddit account and post identities come from Devvit. Redis stores an immutable record per post and station. If several players draw simultaneously, the first valid save wins that station and the other players receive the updated board. A retry of an already saved request confirms the original result. The client does not receive contributor account IDs.
 

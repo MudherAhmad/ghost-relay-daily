@@ -61,7 +61,7 @@ function paintStation(ctx, x, width, index, edition) {
   ctx.restore();
 }
 
-export function paintTerrain(canvas, leftOf, width, edition) {
+export function paintTerrain(canvas, leftOf, width, edition, illustration) {
   const ctx = canvas.getContext("2d");
   const base = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
   base.addColorStop(0, "#142d2a");
@@ -69,9 +69,24 @@ export function paintTerrain(canvas, leftOf, width, edition) {
   base.addColorStop(1, "#26263b");
   ctx.fillStyle = base;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (illustration?.naturalWidth) {
+    ctx.drawImage(illustration, 0, 0, canvas.width, canvas.height);
+    const shade = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    shade.addColorStop(0, "#0b2031cc");
+    shade.addColorStop(.24, "#0b203140");
+    shade.addColorStop(.72, "#06182660");
+    shade.addColorStop(1, "#071926c9");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
   for (let index = 0; index < PALETTES.length; index++) {
     const x = leftOf(index);
-    paintStation(ctx, x, width, index, edition);
+    if (illustration?.naturalWidth) {
+      ctx.fillStyle = ["#041d2728", "#613d2b24", "#4027652b"][index];
+      ctx.fillRect(x, 58, width, 289);
+    } else {
+      paintStation(ctx, x, width, index, edition);
+    }
     ctx.strokeStyle = "#d1e5d054";
     ctx.strokeRect(x + .5, 58.5, width - 1, 288);
   }

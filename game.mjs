@@ -12,6 +12,7 @@ const app = document.querySelector("main");
 const phonePreview = app.hasAttribute("data-phone-preview");
 const stations = [...document.querySelectorAll(".station")];
 const terrain = document.createElement("canvas");
+const coastIllustration = new Image();
 terrain.width = WIDTH;
 terrain.height = HEIGHT;
 let terrainEdition;
@@ -23,6 +24,7 @@ const sound = connectGameSound(document.getElementById("sound"), {
   start: { notes: [392, 587], wave: "triangle" },
   spark: { notes: [880, 1175], gap: .045, decay: .18 },
   rift: { notes: [172, 118], wave: "triangle", gap: .07, decay: .25 },
+  beacon: { notes: [659, 784, 1047], wave: "sine", gap: .07, decay: .35 },
   finish: { notes: [523, 659, 784, 1047], wave: "triangle" }
 });
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -56,6 +58,7 @@ let rewindPoints = [];
 let touched = new Set();
 let riftFeedbackUntil = 0;
 let lastPaint = 0;
+let beaconPulseAt = -Infinity;
 
 function layoutBoard() {
   const closeUp = compact.matches && phase === "play";
@@ -73,6 +76,7 @@ function renderNow() {
   cancelAnimationFrame(drawFrame);
   drawFrame = 0;
   draw();
+  if (!reduceMotion.matches && performance.now() - beaconPulseAt < 950) queueDraw();
 }
 
 function queueDraw() {
@@ -115,6 +119,52 @@ function diamond(x, y, color, collected) {
   ctx.restore();
 }
 
+function drawBeacon(point, color, on, pulse = 0) {
+  const { x, y } = point;
+  ctx.save();
+  if (on) {
+    const light = ctx.createRadialGradient(x, y, 4, x, y, 50 + pulse * 17);
+    light.addColorStop(0, "#fff3c9cf");
+    light.addColorStop(.31, color + "65");
+    light.addColorStop(1, color + "00");
+    ctx.fillStyle = light;
+    ctx.fillRect(x - 70, y - 70, 140, 140);
+    const beam = ctx.createLinearGradient(x, y, x - 115, y - 62);
+    beam.addColorStop(0, "#ffe7ad99");
+    beam.addColorStop(1, "#ffdf9000");
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - 115, y - 72 - pulse * 7);
+    ctx.lineTo(x - 126, y - 25 - pulse * 7);
+    ctx.closePath();
+    ctx.fill();
+    if (pulse > 0) {
+      ctx.globalAlpha = pulse * .64;
+      ctx.strokeStyle = "#fff3c1";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, 16 + (1 - pulse) * 43, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.fillStyle = on ? "#f8dea0" : "#101c2a";
+  ctx.strokeStyle = on ? "#fff2bc" : color;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x - 7, y + 15);
+  ctx.lineTo(x - 4, y - 2);
+  ctx.lineTo(x + 4, y - 2);
+  ctx.lineTo(x + 7, y + 15);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  dot(point, 8, on ? "#fff8d3" : color);
+  if (!on) dot(point, 4, "#152b35");
+  ctx.restore();
+}
+
 function drawRift(rift, index, elapsed) {
   const pulse = reduceMotion.matches ? 0 : (1 + Math.sin(elapsed * 3 + index)) * 3;
   dot(rift, rift.radius + 5 + pulse, "#f04e7830");
@@ -147,11 +197,13 @@ function showDanger() {
 function draw() {
   if (terrainEdition !== (edition ?? null)) {
     terrainEdition = edition ?? null;
-    paintTerrain(terrain, laneLeft, LANE, edition);
+    paintTerrain(terrain, laneLeft, LANE, edition, coastIllustration);
   }
   ctx.drawImage(terrain, 0, 0);
   const index = routes.length;
-  const elapsed = reduceMotion.matches ? 0 : performance.now() / 1000;
+  const now = performance.now();
+  const elapsed = reduceMotion.matches ? 0 : now / 1000;
+  const pulse = reduceMotion.matches ? 0 : Math.max(0, 1 - (now - beaconPulseAt) / 950);
   for (let lane = 0; lane < COLORS.length; lane++) {
     const x = laneLeft(lane);
     const color = COLORS[lane];
@@ -163,7 +215,7 @@ function draw() {
     if (lane === index && ["ready", "play", "empty"].includes(phase)) {
       activeRifts.forEach((rift, i) => drawRift(rift, i, elapsed));
       sparks.forEach(([sx, sy], spark) => {
-        diamond(x + sx, sy, color, lit.has(spark));
+        diamond(x + sx, sy, color, phase === "play" && lit.has(spark));
         const order = pattern.indexOf(spark);
         if (order === -1) return;
         ctx.font = "700 20px system-ui";
@@ -179,6 +231,7 @@ function draw() {
     if (progress <= 0) return;
     const portion = progress === 1 ? points : points.slice(0, Math.max(1, Math.ceil(progress * points.length)));
     const tip = portion.at(-1);
+    if (progress === 1) drawBeacon(tip, COLORS[lane], true, lane === index - 1 ? pulse : 0);
     trace(portion, COLORS[lane]);
     dot(tip, 4, COLORS[lane]);
   });
@@ -186,9 +239,8 @@ function draw() {
   if (edition && phase !== "final" && index < COLORS.length) {
     const tip = phase === "play" ? path.at(-1) : inheritedStart(index, routes.at(-1));
     exitsOf(index).forEach((exit, gateIndex) => {
-      dot(exit, 15, COLORS[index] + "35");
-      dot(exit, 10, COLORS[index]);
-      dot(exit, 6, "#0e1728");
+      const litBeacon = phase === "play" && gate?.y === exit.y;
+      drawBeacon(exit, COLORS[index], litBeacon, litBeacon ? pulse : 0);
       ctx.font = "800 14px system-ui";
       ctx.textAlign = "right";
       const label = index === COLORS.length - 1 ? "FINISH" : gateIndex ? "SURGE" : "STEADY";
@@ -199,9 +251,20 @@ function draw() {
       ctx.fillText(label, exit.x - 19, exit.y - 12);
     });
     if (phase === "play") trace(path, COLORS[index]);
-    dot(tip, 17, COLORS[index] + "2b");
-    dot(tip, 9, COLORS[index]);
+    const tipColor = phase === "play" && gate ? "#ffedb3" : COLORS[index];
+    dot(tip, 17, tipColor + "39");
+    dot(tip, 9, tipColor);
     dot(tip, 3, "#ffffff");
+    if (phase === "ready" || (phase === "play" && path.length === 1)) {
+      ctx.textAlign = "left";
+      ctx.font = "800 14px system-ui";
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#101c2a";
+      const label = "START";
+      ctx.strokeText(label, tip.x + 14, tip.y - 7);
+      ctx.fillStyle = "#f8f2d5";
+      ctx.fillText(label, tip.x + 14, tip.y - 7);
+    }
   } else if (phase === "final" && replayProgress === null) {
     dot(routes.at(-1).points.at(-1), 7, "#eef4ff");
   }
@@ -213,9 +276,16 @@ function showEcho() {
   const finished = phase === "final";
   ui.echo.hidden = !active && !finished;
   if (active) {
-    ui.echo.textContent = phase === "play" && echoesPattern(lit, previous)
-      ? "Echo matched."
-      : "Echo bonus: touch the numbered sparks in order.";
+    const heard = [...lit].filter(spark => pattern.includes(spark));
+    if (phase === "ready" || heard.length === 0) {
+      ui.echo.textContent = "The last player left an Echo. Match their numbered sparks to carry it on.";
+    } else if (echoesPattern(lit, previous)) {
+      ui.echo.textContent = "Echo carried. You matched the previous player's signal.";
+    } else if (heard.every((spark, index) => spark === pattern[index])) {
+      ui.echo.textContent = `Echo ${heard.length} / 3. Next is spark ${heard.length + 1}.`;
+    } else {
+      ui.echo.textContent = "Echo out of order. Continue to the beacon or rewind your last stroke.";
+    }
   } else if (finished) {
     const matched = routes.filter((route, lane) => echoesPattern(route.order ?? [], routes[lane - 1])).length;
     const offered = routes.slice(0, -1).filter(route => patternFrom(route).length).length;
@@ -231,6 +301,7 @@ function show() {
   const turns = routes.length;
   const playing = phase === "play";
   app.dataset.phase = phase;
+  app.toggleAttribute("data-gate-lit", playing && !!gate);
   stations.forEach((station, lane) => {
     const saved = routes[lane];
     const current = lane === turns && !!edition;
@@ -238,7 +309,7 @@ function show() {
     if (current) station.setAttribute("aria-current", "step");
     else station.removeAttribute("aria-current");
     station.querySelector(".station-status").textContent = saved ? saved.score + " / 6 sparks" :
-      current ? (playing ? "Drawing" : "Open") : "Waiting";
+      current ? (playing ? "Drawing" : "Ready to light") : "Unlit";
   });
   ui.edition.textContent = edition ? courseFor(edition).name + " · " + (practice ? "Solo practice" : edition + " UTC") : "";
   ui.turn.textContent = turns + " / 3 traces";
@@ -262,19 +333,19 @@ function show() {
   const copy = {
     loading: ["Loading today’s relay", "Getting the shared board."],
     ready: turns
-      ? ["Pick up the last player’s trace", "Start at the lit tip of their line and draw to either gate.", "Continue the trail"]
-      : ["Leave the first trace", "Draw from the glowing dot to a gate. The next player starts where you finish.", "Start drawing"],
-    play: ["Draw your trace", "Collect sparks and reach a finish gate to save.", "Save trace"],
-    waiting: ["Your trace is on the board", "Another Reddit player can open this post and pick up where you left off."],
+      ? ["Pick up the last player’s trace", "Start at their beacon. Leave a new light for the next person.", "Continue the trail"]
+      : ["Leave the first trace", "Drag from the glowing point to light a beacon. Leave your light for the next player.", "Start drawing"],
+    play: ["Draw your trace", "Collect sparks and light the final beacon.", "Reach a beacon"],
+    waiting: ["Your trace is on the board", "Your beacon is lit. Come back to this post to see who carried it farther."],
     guest: ["See today’s shared trail", "Sign in to Reddit to add a trace."],
     saving: ["Saving your trace", "Checking the shared board."],
     retry: ["Couldn’t confirm the save", "Try again to send the same trace.", "Retry save"],
     empty: ["No gate reached", "Draw from the glowing dot to either gate on the right.", "Try again"],
     error: ["Couldn’t load the relay", "Check your connection and try again.", "Reload board"],
-    final: ["Three traces. One trail.", "Each color is one part of the relay. Can tomorrow’s trail beat this one?"]
+    final: ["Three traces. One trail.", "The coast is lit. Replay the three lights, then discover a different route tomorrow."]
   }[phase];
   [ui.heading.textContent, ui.hint.textContent, ui.primary.textContent = ""] = copy;
-  if (playing && turns < COLORS.length - 1) ui.hint.textContent = "Reach Steady for a regular handoff or Surge to give the next player a tougher route.";
+  if (playing && turns < COLORS.length - 1) ui.hint.textContent = "Steady passes a regular route. Surge adds a tougher route and a team bonus.";
   if (["ready", "play"].includes(phase) && isSurge(routes.at(-1))) {
     ui.hint.textContent = "You inherited Surge. Collect 5 sparks to earn a link. " + ui.hint.textContent;
   }
@@ -329,8 +400,9 @@ async function submit() {
     if (!route) return;
     routes.push(route);
     phase = routes.length === COLORS.length ? "final" : "ready";
-    message = phase === "final" ? "Practice complete." : "The next trace inherits the gate you chose.";
+    message = phase === "final" ? "All three beacons are lit." : "Beacon lit. The next trace starts where yours ended.";
     sound("finish");
+    beaconPulseAt = performance.now();
     show();
     return;
   }
@@ -345,7 +417,8 @@ async function submit() {
     const result = await response.json();
     if (response.ok) {
       sound("finish");
-      applyState(result.state, "Your trace is saved.");
+      beaconPulseAt = performance.now();
+      applyState(result.state, "Beacon lit. Your trace is saved.");
     } else if (response.status === 409) {
       applyState(result.state, "The board changed while you drew. Check the latest trail.");
     } else if (response.status === 422) {
@@ -390,6 +463,7 @@ ui.primary.addEventListener("click", event => {
   if (!["ready", "empty"].includes(phase)) return;
   path = [inheritedStart(routes.length, routes.at(-1))];
   gate = null;
+  beaconPulseAt = -Infinity;
   rewindPoints = [];
   touched = new Set();
   riftFeedbackUntil = 0;
@@ -451,8 +525,14 @@ function addPoint(candidate) {
   ui.primary.disabled = !gate;
   ui.rewind.disabled = false;
   if (gate) {
+    beaconPulseAt = performance.now();
+    sound("beacon");
+    app.setAttribute("data-gate-lit", "");
+    ui.primary.textContent = lane === COLORS.length - 1 ? "Light the coast" : "Pass the light";
     ui.result.hidden = false;
-    ui.result.textContent = routes.length === COLORS.length - 1 ? "Finish reached. Save to reveal the trail." : isSurge({ points: path }) ? "Surge ready to pass." : "Steady ready to pass.";
+    ui.result.textContent = lane === COLORS.length - 1 ? "Final beacon lit. Reveal the coast." :
+      isSurge({ points: path }) ? "Surge beacon lit. The next player can earn a team link." :
+        "Steady beacon lit. The next player inherits this starting point.";
   }
   queueDraw();
   return true;
@@ -535,6 +615,11 @@ document.addEventListener("visibilitychange", () => {
 setInterval(() => {
   if (!document.hidden && ["ready", "guest", "waiting"].includes(phase)) void refresh();
 }, 12000);
+coastIllustration.addEventListener("load", () => {
+  terrainEdition = undefined;
+  queueDraw();
+});
+coastIllustration.src = "./coast-map.webp";
 if (phonePreview) {
   practice = { date: new Date().toISOString().slice(0, 10), routes: [], joined: false, signedIn: true };
   applyState(practice, "Phone preview: play all three turns.");

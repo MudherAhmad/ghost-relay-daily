@@ -15,8 +15,22 @@ const COURSES = [
   { name: "Crescent", heights: [246, 176, 104, 104, 176, 246] },
   { name: "Afterglow", heights: [170, 105, 174, 246, 287, 195] }
 ];
-export const courseFor = date =>
-  COURSES[Math.floor(Date.parse(date + "T00:00:00Z") / 86400000) % COURSES.length];
+const COAST_FIRST_EDITION = "2026-12-03";
+const COAST_COURSES = [
+  { name: "Glasswater", heights: [187, 131, 118, 130, 176, 229] },
+  { name: "Crosswind Shoal", heights: [260, 137, 253, 119, 239, 110] },
+  { name: "Moonwake", heights: [117, 153, 244, 256, 169, 102] },
+  { name: "Cinder Coast", heights: [248, 273, 212, 133, 105, 166] },
+  { name: "Quiet Strait", heights: [182, 232, 249, 218, 179, 125] },
+  { name: "North Reach", heights: [103, 205, 279, 261, 174, 101] },
+  { name: "Last Light", heights: [280, 200, 105, 117, 207, 284] }
+];
+
+export function courseFor(date) {
+  const courses = date >= COAST_FIRST_EDITION ? COAST_COURSES : COURSES;
+  const day = Math.floor(Date.parse(date + "T00:00:00Z") / 86400000);
+  return courses[(day % courses.length + courses.length) % courses.length];
+}
 
 export const isSurge = previous => previous?.points.at(-1)?.y === 296;
 export const earnsLink = (route, previous) => isSurge(previous) && route.score >= 5;

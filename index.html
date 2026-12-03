@@ -10,13 +10,13 @@
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  background: radial-gradient(ellipse at 82% 0%, #27483e, transparent 56%), #10211f;
+  background: radial-gradient(ellipse at 82% 0%, #244757, transparent 56%), #101e2a;
   padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 main { width: min(940px, 100%); margin-inline: auto; }
 header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.mark { position: relative; flex: 0 0 42px; height: 42px; border: 1px solid #6f9b87; border-radius: 13px; overflow: hidden; background: #254e45; }
+.mark { position: relative; flex: 0 0 42px; height: 42px; border: 1px solid #6f9b87; border-radius: 13px; overflow: hidden; background: #254554; }
 .mark::before, .mark::after { content: ""; position: absolute; top: 50%; left: 50%; width: 25px; height: 12px; border: 2px solid #bdf6c9; border-radius: 50%; transform: translate(-50%, -50%) rotate(-36deg); }
 .mark::after { width: 7px; height: 7px; background: #d3ffd9; border: 0; box-shadow: 0 0 14px #bdf6c9; }
 h1 { margin: 0; font: 500 clamp(31px, 5.3vw, 46px)/.98 Georgia, serif; letter-spacing: -.05em; }
@@ -43,7 +43,13 @@ button:disabled { opacity: .53; cursor: default; }
 h2 { margin: 0; font: 500 clamp(21px, 4vw, 29px)/1.07 Georgia, serif; letter-spacing: -.025em; }
 p { margin: 5px 0 0; }
 #hint, .notes { color: #d0e0d6; font-size: .83rem; line-height: 1.4; }
-#result { color: #e2f8b8; font-weight: 700; }
+#result { color: #f5e1a3; font-weight: 700; }
+main[data-gate-lit] .board-shell { border-color: #f5d384; box-shadow: 0 0 25px #e4a95c4a; }
+main[data-gate-lit] #primary { background: #ffe4a3; border-color: #ffe4a3; }
+.station[data-state="done"] .station-number { box-shadow: 0 0 13px var(--ink); }
+main[data-phase="final"] .board-shell { border-color: #dbb779; }
+.station:nth-child(2) { border-top-color: #b8704670; }
+.station:nth-child(3) { border-top-color: #a999d580; }
 #danger { color: #ffb8c2; }
 #turn { color: #bfd0c5; }
 .meter { display: grid; justify-items: end; gap: 3px; padding-top: 1px; color: #edf5e5; font: 600 .77rem/1.3 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -97,9 +103,9 @@ main[data-phase="play"] canvas { cursor: crosshair; touch-action: none; }
   <button type="button" id="sound" aria-pressed="false">Sound off</button>
 </header>
 <ol class="stations" aria-label="Relay stations">
-  <li class="station" data-state="pending"><span class="station-number">1</span><div><strong>Outer Signal</strong><span class="station-status">Waiting</span></div></li>
-  <li class="station" data-state="pending"><span class="station-number">2</span><div><strong>Hollow Crossing</strong><span class="station-status">Waiting</span></div></li>
-  <li class="station" data-state="pending"><span class="station-number">3</span><div><strong>The Black Gate</strong><span class="station-status">Waiting</span></div></li>
+  <li class="station" data-state="pending"><span class="station-number">1</span><div><strong>North Reach</strong><span class="station-status">Waiting</span></div></li>
+  <li class="station" data-state="pending"><span class="station-number">2</span><div><strong>Amber Shoal</strong><span class="station-status">Waiting</span></div></li>
+  <li class="station" data-state="pending"><span class="station-number">3</span><div><strong>Last Light</strong><span class="station-status">Waiting</span></div></li>
 </ol>
 <section class="phase">
   <div><h2 id="heading" aria-live="polite"></h2><p id="hint"></p></div>
@@ -112,7 +118,7 @@ main[data-phase="play"] canvas { cursor: crosshair; touch-action: none; }
 <div class="actions">
   <button class="primary" id="primary" hidden></button>
   <button id="rewind" hidden>Rewind</button>
-  <button id="replay" hidden>Replay the trail</button>
+  <button id="replay" hidden>Replay the lights</button>
   <button id="practice" hidden>Try solo practice</button>
   <button id="refresh" hidden>Check for new traces</button>
 </div>

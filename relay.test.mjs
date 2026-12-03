@@ -56,6 +56,16 @@ test("competing accounts get one winner and lost save responses can be retried",
   assert.deepEqual((await relay(winner, "t3_other").state()).routes, []);
 });
 
+test("the coast has seven distinct reachable daily courses", () => {
+  const days = Array.from({ length: 7 }, (_, index) => "2026-12-0" + (index + 3));
+  assert.equal(new Set(days.map(day => courseFor(day).name)).size, 7);
+  for (const day of days) {
+    const points = [inheritedStart(0), ...sparksFor(day).map(([x, y]) => ({ x: laneLeft(0) + x, y })), exitsOf(0)[0]];
+    assert.equal(inspectPath(points, 0, day).score, 6);
+  }
+  assert.equal(courseFor("2026-11-28").name, "Crescent");
+});
+
 test("guest and invalid routes cannot modify a post", async () => {
   const redis = redisForTest();
   const relay = (userId) => createRelay({ redis, postId: "t3_daily", date, userId });
